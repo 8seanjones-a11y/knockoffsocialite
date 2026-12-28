@@ -16,6 +16,7 @@ object Prefs {
     private const val KEY_BLOCK_SHORTS = "block_shorts"
     private const val KEY_BLOCK_HOME = "block_home"
     private const val KEY_BLOCK_SUBS = "block_subscriptions"
+    private const val KEY_BLOCK_SPOTLIGHT = "block_spotlight"
     private const val KEY_DEBUG = "debug"
 
     private fun prefs(context: Context) =
@@ -42,6 +43,10 @@ object Prefs {
     /** Cover the Subscriptions feed. On by default. */
     fun isBlockSubsOn(c: Context) = get(c, KEY_BLOCK_SUBS, true)
     fun setBlockSubsOn(c: Context, on: Boolean) = set(c, KEY_BLOCK_SUBS, on)
+
+    /** Close Snapchat Spotlight (press Back). On by default. */
+    fun isBlockSpotlightOn(c: Context) = get(c, KEY_BLOCK_SPOTLIGHT, true)
+    fun setBlockSpotlightOn(c: Context, on: Boolean) = set(c, KEY_BLOCK_SPOTLIGHT, on)
 
     /** Debug mode: save screen info (and log to Logcat). Off by default. */
     fun isDebugOn(c: Context) = get(c, KEY_DEBUG, false)

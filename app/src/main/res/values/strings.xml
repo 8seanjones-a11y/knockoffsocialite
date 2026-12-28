@@ -3,7 +3,7 @@
 <resources>
     <string name="app_name">Shorts Blocker</string>
 
-    <string name="service_description">Works only in the YouTube app. It presses Back when a Short or the Shorts tab opens, hides Shorts rows once you stop scrolling and, if you choose, covers the Home and Subscriptions feeds. Other apps are ignored (it only notices when YouTube goes to the background). It has no internet access.</string>
+    <string name="service_description">Works only in YouTube and Snapchat. In YouTube it presses Back when a Short or the Shorts tab opens, hides Shorts rows once you stop scrolling and, if you choose, covers the Home and Subscriptions feeds. In Snapchat it presses Back when Spotlight opens. Other apps are ignored (it only notices when they come to the front, to remove its boxes). It has no internet access.</string>
 
     <string name="how_to">How to turn it on:\n1. Tap “Open Accessibility Settings”.\n2. Find “Shorts Blocker” (often under “Downloaded apps” or “Installed apps”) and switch it on.\n3. If the switch is greyed out (Android 13+), tap “Open App Info”, then ⋮ (top right) → “Allow restricted settings”, and try step 2 again.</string>
 
@@ -12,6 +12,7 @@
     <string name="block_shorts">Shorts (closes Shorts; hides Shorts rows after 3 s without scrolling)</string>
     <string name="block_home">Home feed (recommendations)</string>
     <string name="block_subs">Subscriptions feed</string>
+    <string name="block_spotlight">Snapchat Spotlight (closes it)</string>
     <string name="block_home_hint">Ticked feeds are covered with a blank panel. Search and the You tab (History, Continue watching, Watch later, playlists) still work.</string>
     <string name="overlay_feed">Feed blocked\nUse Search or You</string>
     <string name="overlay_shorts">Shorts hidden</string>

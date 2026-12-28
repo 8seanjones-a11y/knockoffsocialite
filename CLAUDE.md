@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Shorts Blocker: a small Android app (Kotlin, package `com.example.shortsblocker`) that uses an AccessibilityService to block YouTube Shorts and, optionally, the Home and Subscriptions feeds in the official YouTube app (`com.google.android.youtube`). The owner is a beginner on Windows with an Android phone: explain changes plainly and keep code simple and well commented. `README.md` is the user guide (install, Android 13+ "Allow restricted settings", testing, debug mode); keep it in step with behaviour changes.
+Shorts Blocker: a small Android app (Kotlin, package `com.example.shortsblocker`) that uses an AccessibilityService to block YouTube Shorts and, optionally, the Home and Subscriptions feeds in the official YouTube app (`com.google.android.youtube`), plus Snapchat Spotlight (`com.snapchat.android`). The owner is a beginner on Windows with an Android phone: explain changes plainly and keep code simple and well commented. `README.md` is the user guide (install, Android 13+ "Allow restricted settings", testing, debug mode); keep it in step with behaviour changes.
 
 ## Rules
 
@@ -32,11 +32,12 @@ Four Kotlin files in `app/src/main/java/com/example/shortsblocker/`:
   - **Shorts player or Shorts tab selected** → `GLOBAL_ACTION_BACK` immediately, with a 1.2 s cooldown and a loop guard (3 Backs in 10 s → pause 30 s, logged).
   - **Home / Subscriptions feed** (if ticked) → one touchable "Feed blocked" panel between the top bar and bottom bar, shown immediately.
   - **Shorts rows/items** → non-touchable "Shorts hidden" boxes, shown only after `STILL_MS` (3 s) with no scroll, click or window-state change. Any of those events removes them and restarts the timer (`lastMoveAt`, `stillTimer`). Content-change events don't count as movement, because YouTube emits them constantly.
+  - **Snapchat Spotlight** (`snapCheck()`, separate from the YouTube `Screen` scan, nothing drawn): Back when a bottom-bar node labelled "Spotlight" / with `spotlight` in its ID is selected, or a `spotlight`-ID view fills ≥70% × ≥60% of the window and lies within it horizontally (Snapchat keeps neighbouring pages off to the side). Own confirm/"gone since Back" state (`spotlightFirstSeenAt`, `spotlightGoneSinceBack`); `pressBack(reason, toast)` and its loop guard are shared. Not yet checked against a real Snapchat dump.
 - **`OverlayManager`** draws `TYPE_ACCESSIBILITY_OVERLAY` windows (no overlay permission needed). `show(boxes)` diffs against what's on screen. Boxes with `touchable = false` get `FLAG_NOT_TOUCHABLE`, so touches pass through to YouTube.
-- **`Prefs`**: SharedPreferences switches (`blocking`, `block_shorts`, `block_home`, `block_subscriptions`, `debug`), a 30-line Recent activity log, and the last debug screen dump (`filesDir/screen_info.txt`).
+- **`Prefs`**: SharedPreferences switches (`blocking`, `block_shorts`, `block_home`, `block_subscriptions`, `block_spotlight`, `debug`), a 30-line Recent activity log, and the last debug screen dump (`filesDir/screen_info.txt`).
 - **`MainActivity`**: plain `Activity` with no AppCompat. Switches and checkboxes, service status, buttons for Accessibility settings and App info, Recent activity, and Share screen info (`ACTION_SEND`).
 
-The service config `res/xml/accessibility_service_config.xml` deliberately has **no `packageNames`**: events from other apps are used only to remove overlays when YouTube leaves the foreground. Overlays would otherwise stay over the launcher.
+The service config `res/xml/accessibility_service_config.xml` deliberately has **no `packageNames`**: events from Snapchat drive the Spotlight check, and events from other apps are used only to remove overlays when YouTube leaves the foreground. Overlays would otherwise stay over the launcher.
 
 ### Detection heuristics (constants at the top of the service)
 

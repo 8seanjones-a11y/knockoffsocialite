@@ -17,7 +17,8 @@ import java.util.Locale
 /**
  * The accessibility service: the part that actually blocks things.
  *
- * Events from other apps are only used to notice that YouTube has gone to the
+ * Snapchat is checked for Spotlight (see "Snapchat Spotlight" below). Events
+ * from any other app are only used to notice that YouTube has gone to the
  * background (then we remove our boxes); nothing from them is read or kept.
  *
  * For YouTube, each time the screen changes we look through the views on
@@ -39,6 +40,17 @@ class ShortsBlockerService : AccessibilityService() {
     companion object {
         const val TAG = "ShortsBlocker"   // filter Logcat with this tag
         const val YOUTUBE = "com.google.android.youtube"
+        const val SNAPCHAT = "com.snapchat.android"
+
+        /**
+         * Snapchat Spotlight (Snapchat's version of Shorts). Spotlight views
+         * have "spotlight" in their IDs (e.g. the bottom-bar icon
+         * "ngs_spotlight_icon_container"), and the tab is labelled "Spotlight".
+         * If a Snapchat update changes this, use Share screen info in
+         * Spotlight and add the new words here.
+         */
+        val SPOTLIGHT_ID_WORDS = listOf("spotlight")
+        val SPOTLIGHT_LABELS = listOf("Spotlight")
 
         /**
          * Words in the view IDs of Shorts things. YouTube's internal name for
@@ -152,6 +164,11 @@ class ShortsBlockerService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private val settle = Runnable { refresh(null) }
     private val stillTimer = Runnable { refresh(null) }
+    private val snapSettle = Runnable { snapCheck() }
+
+    /** Snapchat's own "seen it twice" / "last Back worked" state, like the YouTube one below. */
+    private var spotlightFirstSeenAt = 0L
+    private var spotlightGoneSinceBack = true
 
     /** When you last scrolled, tapped or changed screen in YouTube. */
     private var lastMoveAt = 0L
@@ -185,6 +202,16 @@ class ShortsBlockerService : AccessibilityService() {
         if (!::overlays.isInitialized) return
         val pkg = event.packageName?.toString()
         if (pkg == packageName) return  // our own boxes
+
+        if (pkg == SNAPCHAT) {
+            // YouTube isn't in front any more, so its boxes go.
+            if (rootInActiveWindow?.packageName?.toString() != YOUTUBE) hideAll()
+            snapCheck()
+            // Check once more shortly after the last change.
+            handler.removeCallbacks(snapSettle)
+            handler.postDelayed(snapSettle, SETTLE_MS)
+            return
+        }
 
         if (pkg != YOUTUBE) {
             // Another app (home screen, notification shade, ...) opened a
@@ -222,6 +249,7 @@ class ShortsBlockerService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         handler.removeCallbacks(settle)
         handler.removeCallbacks(stillTimer)
+        handler.removeCallbacks(snapSettle)
         hideAll()
         return super.onUnbind(intent)
     }
@@ -299,7 +327,10 @@ class ShortsBlockerService : AccessibilityService() {
             // away since then, or enough time passed that it clearly didn't work.
             val confirmed = now - shortsFirstSeenAt >= BACK_CONFIRM_MS
             val lastBackDone = shortsGoneSinceBack || now - lastBackAt >= BACK_RETRY_MS
-            if (confirmed && lastBackDone) pressBack(playerReason)
+            if (confirmed && lastBackDone && pressBack(playerReason, "Shorts blocked")) {
+                shortsGoneSinceBack = false  // no more Backs until this one has worked
+                shortsFirstSeenAt = 0L
+            }
             return
         }
         // No Shorts view on screen right now.
@@ -514,13 +545,123 @@ class ShortsBlockerService : AccessibilityService() {
     }
 
     // ---------------------------------------------------------------------
+    // Snapchat Spotlight
+    // ---------------------------------------------------------------------
+
+    /**
+     * Snapchat is much simpler than YouTube: we only press Back when
+     * Spotlight is on screen, either
+     *   - the Spotlight tab in the bottom bar is selected, or
+     *   - a full-screen view with "spotlight" in its ID is showing (a
+     *     Spotlight video, also one opened from a chat or Stories).
+     * Nothing is ever drawn over Snapchat.
+     */
+    private fun snapCheck() {
+        try {
+            snapCheckNow()
+        } catch (e: Exception) {
+            val msg = "Error (Snapchat): ${e.javaClass.simpleName}: ${e.message}"
+            Log.w(TAG, msg, e)
+            if (msg != lastErrorLog) Prefs.addLog(this, msg)
+            lastErrorLog = msg
+        }
+    }
+
+    private fun snapCheckNow() {
+        val blocking = Prefs.isBlockingOn(this) && Prefs.isBlockSpotlightOn(this)
+        val debug = Prefs.isDebugOn(this)
+        if (!blocking && !debug) return
+
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != SNAPCHAT) return
+        val window = Rect().also { root.getBoundsInScreen(it) }
+
+        val reason = findSpotlight(root, window, 0, intArrayOf(0))
+        if (debug) dumpSnapchat(root, window, reason)
+        if (!blocking) return
+
+        if (reason == null) {
+            spotlightFirstSeenAt = 0L
+            spotlightGoneSinceBack = true
+            return
+        }
+        // Same care as for YouTube: Spotlight must still be there on a second
+        // look, and the last Back must have worked before we press again.
+        val now = SystemClock.elapsedRealtime()
+        if (spotlightFirstSeenAt == 0L) spotlightFirstSeenAt = now
+        val confirmed = now - spotlightFirstSeenAt >= BACK_CONFIRM_MS
+        val lastBackDone = spotlightGoneSinceBack || now - lastBackAt >= BACK_RETRY_MS
+        if (confirmed && lastBackDone && pressBack("Snapchat $reason", "Spotlight blocked")) {
+            spotlightGoneSinceBack = false
+            spotlightFirstSeenAt = 0L
+        }
+    }
+
+    /** Returns why this looks like Spotlight, or null. Looks at each view once. */
+    private fun findSpotlight(node: AccessibilityNodeInfo, window: Rect, depth: Int, count: IntArray): String? {
+        if (depth > MAX_DEPTH || count[0]++ > MAX_NODES) return null
+        if (node.isVisibleToUser) {
+            val b = bounds(node)
+            val id = shortId(node)
+            val isSpotlight = containsAny(id, SPOTLIGHT_ID_WORDS) || hasLabel(node, SPOTLIGHT_LABELS)
+
+            if (isSpotlight && !b.isEmpty) {
+                // The Spotlight tab, selected, in the bottom bar.
+                val tab = clickableAncestor(node) ?: node
+                val tb = bounds(tab)
+                val inBottomBar = tb.top >= window.top + window.height() * BOTTOM_BAR_SHARE &&
+                        tb.bottom <= window.bottom && tb.height() < window.height() * 0.15
+                if (inBottomBar && (node.isSelected || tab.isSelected)) {
+                    return "Spotlight tab is selected"
+                }
+                // A full-screen Spotlight view that is really on screen. (Snapchat
+                // keeps neighbouring pages ready off to the side; those don't count.)
+                val big = b.width() >= window.width() * MIN_WIDTH_SHARE &&
+                        b.height() >= window.height() * MIN_HEIGHT_SHARE
+                val onScreen = b.left >= window.left - 2 && b.right <= window.right + 2
+                if (containsAny(id, SPOTLIGHT_ID_WORDS) && big && onScreen) {
+                    return "full-screen Spotlight view (id \"$id\")"
+                }
+            }
+        }
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            findSpotlight(child, window, depth + 1, count)?.let { return it }
+        }
+        return null
+    }
+
+    private fun dumpSnapchat(root: AccessibilityNodeInfo, window: Rect, reason: String?) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastDumpAt < DUMP_INTERVAL_MS) return
+        lastDumpAt = now
+
+        val out = StringBuilder()
+        out.append("Snapchat screen info saved ").append(SimpleDateFormat("HH:mm:ss", Locale.US).format(Date()))
+            .append('\n')
+        out.append("window=").append(window.toShortString()).append('\n')
+        out.append("Spotlight: ").append(reason ?: "none").append("\n\n")
+        val count = intArrayOf(0)
+        dumpNode(root, 0, count, out)
+        out.append("(").append(count[0]).append(" views)\n")
+
+        val text = out.toString()
+        text.lines().forEach { Log.d(TAG, it) }
+        Prefs.saveScreenInfo(this, text)
+    }
+
+    // ---------------------------------------------------------------------
     // Actions
     // ---------------------------------------------------------------------
 
-    private fun pressBack(reason: String) {
+    /**
+     * Presses Back (for YouTube Shorts or Snapchat Spotlight) unless the
+     * cooldown or loop guard says no. Returns true if Back was pressed.
+     */
+    private fun pressBack(reason: String, toast: String): Boolean {
         val now = SystemClock.elapsedRealtime()
-        if (now < backPausedUntil) return
-        if (now - lastBackAt < BACK_COOLDOWN_MS) return
+        if (now < backPausedUntil) return false
+        if (now - lastBackAt < BACK_COOLDOWN_MS) return false
 
         // Loop guard: if we keep pressing Back, something is being mistaken
         // for Shorts. Stop for a while instead of fighting the user.
@@ -530,17 +671,16 @@ class ShortsBlockerService : AccessibilityService() {
             backPausedUntil = now + LOOP_PAUSE_MS
             Prefs.addLog(this, "Pressed Back $LOOP_MAX_BACKS times in 10 s, so pausing Back for 30 s (reason was: $reason)")
             Log.w(TAG, "Loop guard: pausing Back ($reason)")
-            return
+            return false
         }
 
         recentBacks.addLast(now)
         lastBackAt = now
-        shortsGoneSinceBack = false  // no more Backs until this one has worked
-        shortsFirstSeenAt = 0L
         performGlobalAction(GLOBAL_ACTION_BACK)
         Log.i(TAG, "Pressed Back ($reason)")
         Prefs.addLog(this, "Pressed Back: $reason")
-        Toast.makeText(this, "Shorts blocked", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, toast, Toast.LENGTH_SHORT).show()
+        return true
     }
 
     /** Writes to Recent activity when what's covered changes (not on every refresh). */

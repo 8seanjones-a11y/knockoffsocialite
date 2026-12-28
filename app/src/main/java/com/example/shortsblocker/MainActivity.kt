@@ -47,6 +47,10 @@ class MainActivity : Activity() {
         blockSubs.isChecked = Prefs.isBlockSubsOn(this)
         blockSubs.setOnCheckedChangeListener { _, on -> Prefs.setBlockSubsOn(this, on) }
 
+        val blockSpotlight = findViewById<CheckBox>(R.id.blockSpotlight)
+        blockSpotlight.isChecked = Prefs.isBlockSpotlightOn(this)
+        blockSpotlight.setOnCheckedChangeListener { _, on -> Prefs.setBlockSpotlightOn(this, on) }
+
         // "Debug mode" switch.
         val debugSwitch = findViewById<Switch>(R.id.debugSwitch)
         debugSwitch.isChecked = Prefs.isDebugOn(this)

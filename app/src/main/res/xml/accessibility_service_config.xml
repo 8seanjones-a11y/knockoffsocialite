@@ -2,9 +2,9 @@
 <!--
   Settings for the accessibility service.
 
-  (no packageNames)    We get events from all apps, but only so we notice when
-                       YouTube goes to the background and can remove our boxes.
-                       The code ignores everything that isn't YouTube.
+  (no packageNames)    We get events from all apps. YouTube and Snapchat are
+                       checked; for any other app we only notice that YouTube
+                       has gone to the background, so we can remove our boxes.
   accessibilityEventTypes
                        Which kinds of events we want:
                        - windowStateChanged: a new screen/popup opened

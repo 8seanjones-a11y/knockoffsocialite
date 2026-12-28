@@ -1,7 +1,7 @@
 # Shorts Blocker
 
-A small Android app that makes the official YouTube app less of a time sink.
-You choose what it blocks:
+A small Android app that makes the official YouTube and Snapchat apps less
+of a time sink. You choose what it blocks:
 
 - **Shorts.** If you open the Shorts tab or a Short (from a row or a link),
   it presses **Back** for you. Shorts rows in feeds, search results and under
@@ -13,11 +13,14 @@ You choose what it blocks:
   with a blank "Feed blocked" panel. Then the only ways to find videos are
   **Search** and the **You** tab (History, Continue watching, Watch later,
   playlists).
+- **Snapchat Spotlight.** If you open the Spotlight tab or a Spotlight video
+  (also one sent in a chat), it presses **Back** for you. Chats, the camera,
+  Stories and the Map keep working. Nothing is drawn over Snapchat.
 
 Normal videos keep playing as usual.
 
 - No internet permission (no permissions at all), no analytics, no data collection.
-- Only acts on the YouTube app (`com.google.android.youtube`).
+- Only acts on the YouTube app (`com.google.android.youtube`) and Snapchat (`com.snapchat.android`).
 - Plain Kotlin and Android, no libraries.
 
 **Quickest way to install:** on your Android phone, open
@@ -80,6 +83,7 @@ Safety rules for Back, so it can't fight you:
 | **Shorts** ☑ | Close the Shorts tab and Shorts player; hide Shorts rows after 3 s still (on by default). |
 | **Home feed** ☐ | Cover the Home feed (off by default). |
 | **Subscriptions feed** ☑ | Cover the Subscriptions feed (on by default). |
+| **Snapchat Spotlight** ☑ | Close Spotlight in Snapchat (on by default). |
 | **Debug mode** | Saves a description of the last YouTube screen (section 7). |
 | **Recent activity** | The last 30 things the blocker did (Back presses, covering, loop guard). |
 | **Share screen info** | Sends the recent activity plus the saved screen (if debug mode is on) to any app, so you can paste it when asking for help. |
@@ -91,6 +95,23 @@ also stopping you watching the video, so it stays. To cut it down, use
 YouTube's own settings: *You → ⚙ Settings → Autoplay* → off. Also, if you
 **pause your watch history** (*You → ⚙ → Manage all history*), YouTube shows
 far fewer recommendations everywhere.
+
+### How Snapchat Spotlight is found
+
+In Snapchat it presses **Back** (with the same 1.2 s cooldown and loop guard)
+when either:
+
+- the bottom-bar tab labelled **Spotlight** (or with "spotlight" in its view
+  ID) is selected, or
+- a view with "spotlight" in its ID fills most of the screen (≥70% wide,
+  ≥60% tall) and is really on screen, not a page Snapchat keeps ready to the
+  side. That's a Spotlight video, also one opened from a chat or Stories.
+
+Back from Spotlight takes you to the camera. This hasn't been tried on every
+Snapchat version: if Spotlight isn't closed (or something else is), turn on
+Debug mode, open that screen in Snapchat, and use **Share screen info**. The
+words to look for are in `SPOTLIGHT_ID_WORDS` and `SPOTLIGHT_LABELS` in
+`ShortsBlockerService.kt`.
 
 ### Not using YouTube in English?
 
@@ -332,6 +353,14 @@ Now tick **Home feed** and **Subscriptions feed** too:
 | Tap **Search** and search for something | The results are visible |
 | Tap **You**, open Continue watching / History and play a video | The video plays with nothing over it, even after a few minutes |
 | Open a channel and tap its own "Home" tab | Works normally (it's not the bottom bar) |
+
+With **Snapchat Spotlight** ticked:
+
+| Try this | Expected |
+|----------|----------|
+| Open Snapchat and tap the **Spotlight** tab | You're sent back to the camera, with a "Spotlight blocked" toast |
+| Open a Spotlight video someone sent you in a chat | It closes again |
+| Use chats, the camera, Stories and the Map | Everything works normally |
 
 If something misbehaves, open Shorts Blocker and look at **Recent activity**.
 
